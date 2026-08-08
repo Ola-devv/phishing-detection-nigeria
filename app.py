@@ -70,7 +70,7 @@ nigerian_banks = [
 # ── Feature extraction ────────────────────────────────────────
 def extract_url_features(url):
     s = url.lower()
-    return pd.DataFrame([{
+    data = {
         "url_length"           : len(s),
         "has_https"            : 1 if s.startswith("https") else 0,
         "num_dots"             : s.count("."),
@@ -83,13 +83,14 @@ def extract_url_features(url):
         "nigerian_url_keyword" : 1 if any(w in s for w in nigerian_keywords) else 0,
         "num_subdomains"       : len(s.split(".")) - 2 if len(s.split(".")) > 2 else 0,
         "has_port"             : 1 if re.search(r":\d+", s) else 0,
-    }])[url_cols]
+    }
+    return pd.DataFrame([[data[c] for c in url_cols]], columns=url_cols)
 
 def extract_email_features(subject, body):
     text = (subject + " " + body).lower()
     raw  = subject + " " + body
     words = text.split()
-    return pd.DataFrame([{
+    data = {
         "text_length"           : len(text),
         "word_count"            : len(words),
         "url_count"             : len(re.findall(r"http\S+|www\S+", raw)),
@@ -102,7 +103,8 @@ def extract_email_features(subject, body):
         "has_suspension"        : 1 if any(w in text for w in ["suspend","block","restrict","deactivat"]) else 0,
         "digit_count"           : sum(1 for c in text if c.isdigit()),
         "avg_word_length"       : np.mean([len(w) for w in words]) if words else 0,
-    }])[email_cols]
+    }
+    return pd.DataFrame([[data[c] for c in email_cols]], columns=email_cols)
 
 # ── UI ────────────────────────────────────────────────────────
 st.markdown("""
