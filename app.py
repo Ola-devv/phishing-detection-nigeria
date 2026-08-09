@@ -30,7 +30,7 @@ def load_models():
             os.remove(path)  # clear out corrupted/partial leftover from a bad prior download
         if not os.path.exists(path):
             url = f"https://drive.google.com/uc?id={file_id}"
-            gdown.download(url, path, quiet=False, fuzzy=True)
+            gdown.download(url, path, quiet=False)
         if os.path.getsize(path) < MIN_SIZE_BYTES:
             raise RuntimeError(
                 f"{filename} downloaded incorrectly (only {os.path.getsize(path)} bytes). "
