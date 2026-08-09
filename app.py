@@ -6,22 +6,18 @@ import re
 import os
 import gdown
 
-# ── Page config ──────────────────────────────────────────────
 st.set_page_config(
     page_title="Phishing Detection System",
     page_icon="🛡️",
     layout="centered"
 )
 
-# ── Download models from Google Drive if not present ─────────
 MODEL_DIR = "models"
 os.makedirs(MODEL_DIR, exist_ok=True)
 
 MODELS = {
-    "rf_url_model.pkl":         "1_mbDG9uFFjoSDwDejlyaLADGU0S4uQMe",
-    "rf_email_model.pkl":       "1kaaNVCJcyA4GjpM1pFEyIYfT2g1i_6rd",
-    "url_feature_cols.pkl":     "1JcKGeCy18dk484UASFQgWzsoxfQksNnr",
-    "email_feature_cols.pkl":   "1NYnil_xb2qJR2tvvSuC7ezdmmemVK4hw",
+    "rf_url_model.pkl":       "1_mbDG9uFFjoSDwDejlyaLADGU0S4uQMe",
+    "rf_email_model.pkl":     "1kaaNVCJcyA4GjpM1pFEyIYfT2g1i_6rd",
 }
 
 @st.cache_resource(show_spinner="Loading models — please wait...")
@@ -31,16 +27,27 @@ def load_models():
         if not os.path.exists(path):
             url = f"https://drive.google.com/uc?id={file_id}"
             gdown.download(url, path, quiet=False)
+    rf_url   = joblib.load(os.path.join(MODEL_DIR, "rf_url_model.pkl"))
+    rf_email = joblib.load(os.path.join(MODEL_DIR, "rf_email_model.pkl"))
+    return rf_url, rf_email
 
-    rf_url     = joblib.load(os.path.join(MODEL_DIR, "rf_url_model.pkl"))
-    rf_email   = joblib.load(os.path.join(MODEL_DIR, "rf_email_model.pkl"))
-    url_cols   = joblib.load(os.path.join(MODEL_DIR, "url_feature_cols.pkl"))
-    email_cols = joblib.load(os.path.join(MODEL_DIR, "email_feature_cols.pkl"))
-    return rf_url, rf_email, url_cols, email_cols
+rf_url, rf_email = load_models()
 
-rf_url, rf_email, url_cols, email_cols = load_models()
+# Hardcoded column orders matching training
+URL_COLS = [
+    'url_length', 'has_https', 'num_dots', 'num_hyphens',
+    'num_slashes', 'has_ip', 'url_length_cat', 'has_at_symbol',
+    'suspicious_word_count', 'nigerian_url_keyword',
+    'num_subdomains', 'has_port'
+]
 
-# ── Feature keyword lists ─────────────────────────────────────
+EMAIL_COLS = [
+    'text_length', 'word_count', 'url_count',
+    'urgency_word_count', 'nigerian_keyword_count',
+    'exclamation_count', 'caps_ratio', 'has_bvn',
+    'has_otp', 'has_suspension', 'digit_count', 'avg_word_length'
+]
+
 nigerian_keywords = [
     "gtbank","accessbank","zenith","opay","palmpay",
     "firstbank","uba","fidelity","sterling","fcmb",
@@ -67,46 +74,44 @@ nigerian_banks = [
     "sterling","fcmb","moniepoint","kuda","flutterwave","paystack"
 ]
 
-# ── Feature extraction ────────────────────────────────────────
 def extract_url_features(url):
     s = url.lower()
-    data = {
-        "url_length"           : len(s),
-        "has_https"            : 1 if s.startswith("https") else 0,
-        "num_dots"             : s.count("."),
-        "num_hyphens"          : s.count("-"),
-        "num_slashes"          : s.count("/"),
-        "has_ip"               : 1 if re.search(r"\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}", s) else 0,
-        "url_length_cat"       : 0 if len(s) < 54 else (1 if len(s) < 75 else 2),
-        "has_at_symbol"        : 1 if "@" in s else 0,
-        "suspicious_word_count": sum(1 for w in suspicious_words if w in s),
-        "nigerian_url_keyword" : 1 if any(w in s for w in nigerian_keywords) else 0,
-        "num_subdomains"       : len(s.split(".")) - 2 if len(s.split(".")) > 2 else 0,
-        "has_port"             : 1 if re.search(r":\d+", s) else 0,
-    }
-    return pd.DataFrame([[data[c] for c in url_cols]], columns=url_cols)
+    row = [
+        len(s),
+        1 if s.startswith("https") else 0,
+        s.count("."),
+        s.count("-"),
+        s.count("/"),
+        1 if re.search(r"\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}", s) else 0,
+        0 if len(s) < 54 else (1 if len(s) < 75 else 2),
+        1 if "@" in s else 0,
+        sum(1 for w in suspicious_words if w in s),
+        1 if any(w in s for w in nigerian_keywords) else 0,
+        len(s.split(".")) - 2 if len(s.split(".")) > 2 else 0,
+        1 if re.search(r":\d+", s) else 0,
+    ]
+    return pd.DataFrame([row], columns=URL_COLS)
 
 def extract_email_features(subject, body):
     text = (subject + " " + body).lower()
     raw  = subject + " " + body
     words = text.split()
-    data = {
-        "text_length"           : len(text),
-        "word_count"            : len(words),
-        "url_count"             : len(re.findall(r"http\S+|www\S+", raw)),
-        "urgency_word_count"    : sum(1 for w in urgency_words if w in text),
-        "nigerian_keyword_count": sum(1 for w in nigerian_banks if w in text),
-        "exclamation_count"     : raw.count("!"),
-        "caps_ratio"            : sum(1 for c in raw if c.isupper()) / (len(raw) + 1),
-        "has_bvn"               : 1 if "bvn" in text else 0,
-        "has_otp"               : 1 if "otp" in text else 0,
-        "has_suspension"        : 1 if any(w in text for w in ["suspend","block","restrict","deactivat"]) else 0,
-        "digit_count"           : sum(1 for c in text if c.isdigit()),
-        "avg_word_length"       : np.mean([len(w) for w in words]) if words else 0,
-    }
-    return pd.DataFrame([[data[c] for c in email_cols]], columns=email_cols)
+    row = [
+        len(text),
+        len(words),
+        len(re.findall(r"http\S+|www\S+", raw)),
+        sum(1 for w in urgency_words if w in text),
+        sum(1 for w in nigerian_banks if w in text),
+        raw.count("!"),
+        sum(1 for c in raw if c.isupper()) / (len(raw) + 1),
+        1 if "bvn" in text else 0,
+        1 if "otp" in text else 0,
+        1 if any(w in text for w in ["suspend","block","restrict","deactivat"]) else 0,
+        sum(1 for c in text if c.isdigit()),
+        np.mean([len(w) for w in words]) if words else 0,
+    ]
+    return pd.DataFrame([row], columns=EMAIL_COLS)
 
-# ── UI ────────────────────────────────────────────────────────
 st.markdown("""
     <h1 style="text-align:center; color:#1A3557;">
         🛡️ Phishing Detection System
@@ -120,7 +125,6 @@ st.markdown("""
 
 tab1, tab2 = st.tabs(["🔗 URL Checker", "📧 Email Checker"])
 
-# ── TAB 1: URL ────────────────────────────────────────────────
 with tab1:
     st.subheader("Check a URL")
     st.caption("Paste any URL below to check if it is phishing or legitimate.")
@@ -132,9 +136,8 @@ with tab1:
         else:
             with st.spinner("Analysing URL..."):
                 features = extract_url_features(url_input.strip())
-                pred     = rf_url.predict(features)[0]
-                prob     = rf_url.predict_proba(features)[0][pred] * 100
-
+                pred = rf_url.predict(features)[0]
+                prob = rf_url.predict_proba(features)[0][pred] * 100
                 st.markdown("---")
                 if pred == 1:
                     st.error("🚨 PHISHING DETECTED")
@@ -144,11 +147,9 @@ with tab1:
                     st.success("✅ LEGITIMATE")
                     st.metric("Confidence", f"{prob:.1f}%")
                     st.markdown("**This URL appears legitimate.** Always stay cautious online.")
-
                 with st.expander("See extracted features"):
                     st.dataframe(features.T.rename(columns={0: "Value"}))
 
-# ── TAB 2: EMAIL ──────────────────────────────────────────────
 with tab2:
     st.subheader("Check an Email")
     st.caption("Enter the email subject and body text below.")
@@ -161,9 +162,8 @@ with tab2:
         else:
             with st.spinner("Analysing email..."):
                 features = extract_email_features(subj_input.strip(), body_input.strip())
-                pred     = rf_email.predict(features)[0]
-                prob     = rf_email.predict_proba(features)[0][pred] * 100
-
+                pred = rf_email.predict(features)[0]
+                prob = rf_email.predict_proba(features)[0][pred] * 100
                 st.markdown("---")
                 if pred == 1:
                     st.error("🚨 PHISHING DETECTED")
@@ -173,11 +173,9 @@ with tab2:
                     st.success("✅ LEGITIMATE")
                     st.metric("Confidence", f"{prob:.1f}%")
                     st.markdown("**This email appears legitimate.** Always verify with your bank directly if unsure.")
-
                 with st.expander("See extracted features"):
                     st.dataframe(features.T.rename(columns={0: "Value"}))
 
-# ── Footer ─────────────────────────────────────────────────────
 st.markdown("""
     <hr>
     <p style="text-align:center; color:#6B7A8D; font-size:13px;">
