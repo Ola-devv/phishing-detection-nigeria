@@ -16,8 +16,8 @@ MODEL_DIR = "models"
 os.makedirs(MODEL_DIR, exist_ok=True)
 
 MODELS = {
-    "rf_url_model.pkl":       "1_mbDG9uFFjoSDwDejlyaLADGU0S4uQMe",
-    "rf_email_model.pkl":     "1kaaNVCJcyA4GjpM1pFEyIYfT2g1i_6rd",
+    "rf_url_model.pkl":   "1I5FBE3G0lOX3fqbGQPM19VwU-1Qfi1Or",
+    "rf_email_model.pkl": "1kmMee-Jaf4HNwymNAeAHul_ChTVtXoZA",
 }
 
 @st.cache_resource(show_spinner="Loading models — please wait...")
@@ -33,7 +33,6 @@ def load_models():
 
 rf_url, rf_email = load_models()
 
-# Hardcoded column orders matching training
 URL_COLS = [
     'url_length', 'has_https', 'num_dots', 'num_hyphens',
     'num_slashes', 'has_ip', 'url_length_cat', 'has_at_symbol',
