@@ -20,13 +20,22 @@ MODELS = {
     "rf_email_model.pkl": "1kmMee-Jaf4HNwymNAeAHul_ChTVtXoZA",
 }
 
+MIN_SIZE_BYTES = 1_000_000  # real models are 60MB+/270MB+, anything under 1MB means a bad download
+
 @st.cache_resource(show_spinner="Loading models — please wait...")
 def load_models():
     for filename, file_id in MODELS.items():
         path = os.path.join(MODEL_DIR, filename)
+        if os.path.exists(path) and os.path.getsize(path) < MIN_SIZE_BYTES:
+            os.remove(path)  # clear out corrupted/partial leftover from a bad prior download
         if not os.path.exists(path):
             url = f"https://drive.google.com/uc?id={file_id}"
-            gdown.download(url, path, quiet=False)
+            gdown.download(url, path, quiet=False, fuzzy=True)
+        if os.path.getsize(path) < MIN_SIZE_BYTES:
+            raise RuntimeError(
+                f"{filename} downloaded incorrectly (only {os.path.getsize(path)} bytes). "
+                "Check the Google Drive sharing permissions / file ID."
+            )
     rf_url   = joblib.load(os.path.join(MODEL_DIR, "rf_url_model.pkl"))
     rf_email = joblib.load(os.path.join(MODEL_DIR, "rf_email_model.pkl"))
     return rf_url, rf_email
